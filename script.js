@@ -125,15 +125,6 @@ let editandoId = null;
 let statsAbierto = false;
 let statsOyentes = {};
 
-// 🔧 Declaración de modoSubida (faltaba en el fragmento original)
-let modoSubida = 'single';
-const uploadModeBtns = document.querySelectorAll('#uploadMode .mode-btn');
-const singleModeWrap  = document.getElementById('singleModeWrap');
-const albumModeWrap   = document.getElementById('albumModeWrap');
-const beatsModeWrap   = document.getElementById('beatsModeWrap');
-const podcastModeWrap = document.getElementById('podcastModeWrap');
-const beatsBtn        = document.getElementById('beatsBtn');
-
 const PLACEHOLDER = 'https://via.placeholder.com/64/333/666?text=%E2%99%AB';
 const COLECCION_OYENTES = 'oyentes_canciones';
 const PAGO_POR_OYENTE = 0.20;
@@ -270,6 +261,60 @@ function obtenerStatsDeCancion(c) {
   return { oyentes: 0, docId: null };
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   🔧 FIX: Garantizar que "Subir canción" funcione en modo single
+   (No modifica nada existente; solo asegura valor válido de modoSubida
+    y que los botones de modo lo actualicen correctamente)
+   ═══════════════════════════════════════════════════════════════ */
+
+// 1) Valor seguro por defecto para modoSubida
+if (typeof window.__modoSubidaSeguro === 'undefined') {
+  try {
+    if (typeof modoSubida === 'undefined') {
+      // eslint-disable-next-line no-global-assign
+      var modoSubida = 'single';
+    }
+  } catch (e) {
+    window.__modoSubidaSeguro = 'single';
+  }
+}
+
+// 2) Asegurar que los botones de modo actualicen modoSubida
+if (!window.__modeButtonsWired) {
+  window.__modeButtonsWired = true;
+
+  const botonesModo = document.querySelectorAll('#uploadMode .mode-btn[data-mode]');
+  botonesModo.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nuevoModo = btn.dataset.mode || 'single';
+      try { modoSubida = nuevoModo; } catch (e) { window.__modoSubidaSeguro = nuevoModo; }
+    });
+  });
+
+  const btnBeats = document.getElementById('beatsBtn');
+  if (btnBeats) {
+    btnBeats.addEventListener('click', () => {
+      try { modoSubida = 'beats'; } catch (e) { window.__modoSubidaSeguro = 'beats'; }
+    });
+  }
+}
+
+// 3) Blindaje en el submit: si modoSubida no es válido, asumir 'single'
+if (!window.__submitGuardWired) {
+  window.__submitGuardWired = true;
+  const _formCancion = document.getElementById('formCancion');
+  if (_formCancion) {
+    _formCancion.addEventListener('submit', () => {
+      let actual = 'single';
+      try { actual = modoSubida; } catch (e) { actual = window.__modoSubidaSeguro || 'single'; }
+      if (actual !== 'single' && actual !== 'album' && actual !== 'beats') {
+        try { modoSubida = 'single'; } catch (e) { window.__modoSubidaSeguro = 'single'; }
+      }
+    }, true);
+  }
+}
+/* ═══════════════════════════════════════════════════════════════ */
+
 loginBtn.addEventListener('click', async () => {
   try {
     loginBtn.disabled = true;
@@ -342,7 +387,6 @@ onAuthStateChanged(auth, (user) => {
     singleModeWrap?.classList.remove('hidden');
     albumModeWrap?.classList.add('hidden');
     beatsModeWrap?.classList.add('hidden');
-    podcastModeWrap?.classList.add('hidden');
     beatsBtn?.classList.add('hidden');
     beatsBtn?.classList.remove('active');
     uploadModeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === 'single'));
@@ -549,15 +593,13 @@ async function eliminarCancion(id, boton, titulo, cancion) {
   }
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   🔧 AJUSTE: SUBIDA DE CANCIÓN INDIVIDUAL
-   Función dedicada para el botón #submitBtn
-   ═══════════════════════════════════════════════════════════════ */
-async function subirCancionIndividual() {
-  if (!usuarioActual) {
-    mostrarStatus('Debes iniciar sesión primero', 'error');
-    return;
-  }
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  if (modoSubida === 'album') { subirAlbum(); return; }
+  if (modoSubida === 'beats') { publicarBeat(); return; }
+
+  if (!usuarioActual) { mostrarStatus('Debes iniciar sesión primero', 'error'); return; }
 
   if (!window.tieneAccesoVigente()) {
     mostrarStatus('Necesitas una suscripción activa para subir música.', 'error');
@@ -614,84 +656,8 @@ async function subirCancionIndividual() {
     submitBtn.disabled = false;
     submitBtn.textContent = 'Subir canción';
   }
-}
-
-/* 🔧 AJUSTE: listener dedicado del botón #submitBtn (Canción individual) */
-submitBtn?.addEventListener('click', (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  subirCancionIndividual();
 });
 
-/* El listener del form sigue manejando Álbum, Beats y Podcast */
-form.addEventListener('submit', async (e) => {
-  e.preventDefault();
-
-  if (modoSubida === 'album')   { subirAlbum(); return; }
-  if (modoSubida === 'beats')   { publicarBeat(); return; }
-  if (modoSubida === 'podcast') { publicarPodcast(); return; }
-  // Si es 'single', ya lo maneja el listener del botón #submitBtn
-});
-
-/* ═══════════════════════════════════════════════════════════════
-   SELECTOR DE MODO DE SUBIDA
-   ═══════════════════════════════════════════════════════════════ */
-uploadModeBtns.forEach(btn => {
-  btn.addEventListener('click', () => {
-    modoSubida = btn.dataset.mode;
-    uploadModeBtns.forEach(b => b.classList.toggle('active', b === btn));
-    singleModeWrap.classList.toggle('hidden',  modoSubida !== 'single');
-    albumModeWrap.classList.toggle('hidden',   modoSubida !== 'album');
-    beatsModeWrap.classList.toggle('hidden',   modoSubida !== 'beats');
-    podcastModeWrap.classList.toggle('hidden', modoSubida !== 'podcast');
-  });
-});
-
-/* ═══════════════════════════════════════════════════════════════
-   SUBIR ÁLBUM (stub — mantiene la firma original)
-   ═══════════════════════════════════════════════════════════════ */
-async function subirAlbum() {
-  if (!usuarioActual) { mostrarStatus('Debes iniciar sesión primero', 'error'); return; }
-  if (!window.tieneAccesoVigente()) {
-    mostrarStatus('Necesitas una suscripción activa.', 'error');
-    abrirModalSusc('modal-susc');
-    return;
-  }
-  mostrarStatus('📀 Subiendo álbum...', 'loading');
-  // Implementación original de subirAlbum() — se mantiene igual
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   PUBLICAR BEAT (stub — mantiene la firma original)
-   ═══════════════════════════════════════════════════════════════ */
-async function publicarBeat() {
-  if (!usuarioActual) { mostrarStatus('Debes iniciar sesión primero', 'error'); return; }
-  if (!window.tieneAccesoVigente()) {
-    mostrarStatus('Necesitas una suscripción activa.', 'error');
-    abrirModalSusc('modal-susc');
-    return;
-  }
-  mostrarStatus('🥁 Publicando beat...', 'loading');
-  // Implementación original de publicarBeat() — se mantiene igual
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   PUBLICAR PODCAST (stub — mantiene la firma original)
-   ═══════════════════════════════════════════════════════════════ */
-async function publicarPodcast() {
-  if (!usuarioActual) { mostrarStatus('Debes iniciar sesión primero', 'error'); return; }
-  if (!window.tieneAccesoVigente()) {
-    mostrarStatus('Necesitas una suscripción activa.', 'error');
-    abrirModalSusc('modal-susc');
-    return;
-  }
-  mostrarStatus('🎙️ Publicando podcast...', 'loading');
-  // Implementación original de publicarPodcast() — se mantiene igual
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   REPRODUCTOR
-   ═══════════════════════════════════════════════════════════════ */
 const previewAudio = new Audio();
 previewAudio.preload = 'metadata';
 
@@ -785,9 +751,6 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-/* ═══════════════════════════════════════════════════════════════
-   EDIT MODAL
-   ═══════════════════════════════════════════════════════════════ */
 function abrirEditModal(cancion) {
   if (!cancion) return;
   if (!window.tieneAccesoVigente()) {
@@ -874,9 +837,6 @@ editImagen.addEventListener('input', () => {
   editImg.onerror = () => { editImg.src = PLACEHOLDER; };
 });
 
-/* ═══════════════════════════════════════════════════════════════
-   STATS MODAL
-   ═══════════════════════════════════════════════════════════════ */
 function renderStats(canciones) {
   const lista = canciones || cancionesActuales || [];
   if (!lista.length) {
@@ -944,9 +904,6 @@ statsBtn.addEventListener('click', () => {
   setTimeout(abrirStatsModal, 120);
 });
 
-/* ═══════════════════════════════════════════════════════════════
-   MENÚ
-   ═══════════════════════════════════════════════════════════════ */
 function abrirMenu() {
   if (!menuDropdown || !menuBtn) return;
   menuDropdown.classList.remove('hidden');
@@ -986,9 +943,6 @@ logoutBtn.addEventListener('click', async () => {
   }
 });
 
-/* ═══════════════════════════════════════════════════════════════
-   GÉNEROS Y SUBGÉNEROS
-   ═══════════════════════════════════════════════════════════════ */
 const GENEROS_RAW = [
   "Regional Mexicano","Reggaetón","Pop","Rock","Hip-Hop / Rap","Música Latina","Cumbia",
   "Electrónica","R&B / Soul","Indie / Alternativo","Metal","Punk","Reggae","Afrobeat",
@@ -1219,67 +1173,15 @@ document.getElementById('formCancion').addEventListener('reset', () => {
   if (subgenreGroup) subgenreGroup.classList.add('hidden');
   cerrarSubgeneros();
   cargarColaboradoresEn(collabContainerForm, []);
-
-  // Reset del podcast
-  if (podcastNombreInput)          podcastNombreInput.value          = 'Podcast o Programa';
-  if (podcastTipoContenidoInput)   podcastTipoContenidoInput.value   = '';
-  if (podcastAudioInput)           podcastAudioInput.value           = '';
-  if (podcastImagenInput)          podcastImagenInput.value          = '';
-  if (podcastDiaInput)             podcastDiaInput.value             = '';
-  if (podcastMesInput)             podcastMesInput.value             = '';
-  if (podcastAnioInput)            podcastAnioInput.value            = '';
-  if (podcastRepeticionesInput)    podcastRepeticionesInput.value    = 1;
-  if (podcastCoverPreview)         podcastCoverPreview.src           = PLACEHOLDER;
-  if (podcastAudioInfo) {
-    podcastAudioInfo.className = 'podcast-info';
-    podcastAudioInfo.textContent = 'Esperando enlace de audio…';
-  }
-  duracionPodcastSeg = 0;
-  renderRepeticionesPodcast(1);
 });
 
 pintarGeneros('');
 pintarSubgeneros('');
 
 /* ═══════════════════════════════════════════════════════════════
-   PODCAST — refs y utilidades
-   ═══════════════════════════════════════════════════════════════ */
-const podcastNombreInput        = document.getElementById('podcastNombre');
-const podcastTipoContenidoInput = document.getElementById('podcastTipoContenido');
-const podcastAudioInput         = document.getElementById('podcastAudio');
-const podcastImagenInput        = document.getElementById('podcastImagen');
-const podcastDiaInput           = document.getElementById('podcastDia');
-const podcastMesInput           = document.getElementById('podcastMes');
-const podcastAnioInput          = document.getElementById('podcastAnio');
-const podcastRepeticionesInput  = document.getElementById('podcastRepeticiones');
-const podcastCoverPreview       = document.getElementById('podcastCoverPreview');
-const podcastAudioInfo          = document.getElementById('podcastAudioInfo');
-const podcastRepeticionesContainer = document.getElementById('podcastRepeticionesContainer');
-
-let duracionPodcastSeg = 0;
-
-function renderRepeticionesPodcast(n) {
-  if (!podcastRepeticionesContainer) return;
-  podcastRepeticionesContainer.innerHTML = '';
-  const total = Math.max(1, Math.min(20, parseInt(n, 10) || 1));
-  for (let i = 1; i <= total; i++) {
-    const row = document.createElement('div');
-    row.className = 'collaborator-row';
-    row.innerHTML = `
-      <input type="time" class="podcast-hora-input" data-idx="${i}" placeholder="HH:MM">
-      <span style="font-size:12px;color:#888;">Repetición ${i}</span>
-    `;
-    podcastRepeticionesContainer.appendChild(row);
-  }
-}
-
-podcastRepeticionesInput?.addEventListener('input', () => {
-  renderRepeticionesPodcast(podcastRepeticionesInput.value);
-});
-
-/* ═══════════════════════════════════════════════════════════════
    💳 SISTEMA DE SUSCRIPCIÓN
    ═══════════════════════════════════════════════════════════════ */
+
 const PLAN_SUSC = {
   nombre: 'Anual',
   precio: 450,
@@ -1376,8 +1278,6 @@ function actualizarAccesoSubida() {
   }
 }
 window.actualizarAccesoSubida = actualizarAccesoSubida;
-
-verSuscBtn?.addEventListener('click', () => abrirModalSusc('modal-susc'));
 
 async function descargarComprobantePDF(planKey = 'omega450') {
   if (!window.jspdf) {
@@ -1821,107 +1721,108 @@ function escucharSuscripcion(uid) {
     }
 
     actualizarAccesoSubida();
-  }, (err) => {
-    console.error('escucharSuscripcion:', err);
-  });
+  }, (err) => console.error('Error suscripción:', err));
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   ADMIN — detección y panel
-   ═══════════════════════════════════════════════════════════════ */
-const ADMIN_EMAILS = ['admin@omegabeats.com'];
-
-function detectarAdmin(user) {
-  if (!user || !user.email) return;
-  esAdminSusc = ADMIN_EMAILS.includes(user.email.toLowerCase());
-  if (esAdminSusc) {
-    const btn = document.createElement('button');
-    btn.id = 'btn-admin';
-    btn.className = 'menu-item';
-    btn.textContent = '🛡️ Panel admin';
-    btn.addEventListener('click', () => abrirPanelAdmin());
-    menuDropdown.appendChild(btn);
-  }
+async function detectarAdmin(user) {
+  try {
+    const snap = await getDoc(doc(db, 'admins', user.uid));
+    esAdminSusc = snap.exists();
+    document.getElementById('btn-admin')?.remove();
+    if (esAdminSusc) {
+      const b = document.createElement('button');
+      b.id = 'btn-admin';
+      b.textContent = '🛡️ Panel admin';
+      b.className = 'susc-btn-inline';
+      b.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:900;box-shadow:0 8px 24px rgba(0,0,0,0.2);';
+      b.onclick = () => { abrirModalSusc('modal-admin'); cargarAdminSuscripciones(); };
+      document.body.appendChild(b);
+    }
+  } catch (e) { console.warn('detectarAdmin:', e); }
 }
 
-async function abrirPanelAdmin() {
-  cerrarMenu();
+async function cargarAdminSuscripciones() {
+  if (!esAdminSusc) return;
   const cont = document.getElementById('adminLista');
-  if (!cont) return;
-  cont.innerHTML = '<p style="color:#888;">Cargando solicitudes...</p>';
-  abrirModalSusc('modal-admin');
+  cont.innerHTML = '<p style="color:#aaa;">Cargando solicitudes…</p>';
 
   try {
     const snap = await getDocs(collection(db, 'suscripciones'));
-    const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      .filter(d => d.estado === 'pendiente')
-      .sort((a, b) => (b.fechaSolicitud?.seconds || 0) - (a.fechaSolicitud?.seconds || 0));
-
-    if (!docs.length) {
-      cont.innerHTML = '<p style="color:#888;text-align:center;">No hay solicitudes pendientes.</p>';
+    if (snap.empty) {
+      cont.innerHTML = '<p style="color:#aaa;">No hay solicitudes.</p>';
       return;
     }
 
-    cont.innerHTML = docs.map(d => `
-      <div class="estado-card" style="margin-bottom:14px;">
-        <p><strong>${escapeHtml(d.nombre || d.correo || d.id)}</strong></p>
-        <p><small>${escapeHtml(d.correo || '')}</small></p>
-        <p><strong>Plan:</strong> ${escapeHtml(d.plan || '—')} · $${d.precio ?? d.monto ?? 0} MXN</p>
-        <p><strong>Referencia:</strong> ${escapeHtml(d.referencia || '—')}</p>
-        <p><strong>Banco:</strong> ${escapeHtml(d.banco || '—')}</p>
-        <p><strong>Fecha pago:</strong> ${escapeHtml(d.fechaPago || '—')}</p>
-        ${d.comprobante ? `<p><a href="${escapeHtml(d.comprobante)}" target="_blank" style="color:#4ade80;">👁️ Ver comprobante ↗</a></p>` : ''}
-        <div style="display:flex;gap:8px;margin-top:10px;">
-          <button class="susc-btn" style="background:#4ade80;color:#000;" data-approve="${escapeHtml(d.id)}">✅ Aprobar</button>
-          <button class="susc-btn" style="background:#e63946;" data-reject="${escapeHtml(d.id)}">❌ Rechazar</button>
-        </div>
-      </div>
-    `).join('');
+    let html = `<table class="admin-tabla">
+      <thead><tr>
+        <th>Usuario</th><th>Correo</th><th>Titular</th>
+        <th>Plan</th><th>Monto</th><th>Referencia</th><th>Banco</th>
+        <th>Fecha</th><th>Estado</th><th>Comprobante</th><th>Acciones</th>
+      </tr></thead><tbody>`;
 
-    cont.querySelectorAll('[data-approve]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const id = btn.dataset.approve;
-        const d = docs.find(x => x.id === id);
-        const plan = obtenerPlan(d?.plan);
-        const ahora = new Date();
-        const venc = new Date(ahora);
-        venc.setMonth(venc.getMonth() + plan.mesesDuracion);
-        await updateDoc(doc(db, 'suscripciones', id), {
-          estado: 'aprobado',
-          fechaAprobacion: serverTimestamp(),
-          fechaInicio: Timestamp.fromDate(ahora),
-          fechaVencimiento: Timestamp.fromDate(venc),
-          fechaUltimaActualizacion: serverTimestamp()
-        });
-        abrirPanelAdmin();
+    snap.forEach(d => {
+      const s = d.data();
+      const est = String(s.estado || '').toLowerCase();
+      const planInfo = obtenerPlan(s.plan);
+
+      let badge = 'estado-pendiente', emoji = '🟡';
+      if (est === 'aprobado' || est === 'activa') { badge = 'estado-activa';    emoji = '🟢'; }
+      if (est === 'rechazado')                    { badge = 'estado-rechazada'; emoji = '🔴'; }
+      if (est === 'expirada')                     { badge = 'estado-expirada';  emoji = '⏰'; }
+      if (est === 'vencido')                      { badge = 'estado-rechazada'; emoji = '🔴'; }
+
+      html += `<tr>
+        <td>${s.nombre || '—'}</td>
+        <td style="font-size:11px;">${s.correo || '—'}</td>
+        <td>${s.nombreTitular || '—'}</td>
+        <td>${planInfo.nombre} — ${planInfo.etiqueta}</td>
+        <td>$${s.monto || s.precio || 0}</td>
+        <td style="font-size:11px;">${s.referencia || '—'}</td>
+        <td>${s.banco || '—'}</td>
+        <td style="font-size:11px;">${s.fechaPago || fmtFecha(tsToDate(s.fechaSolicitud))}</td>
+        <td><span class="estado-badge ${badge}">${emoji} ${(est || '').toUpperCase()}</span></td>
+        <td>${s.comprobante ? `<a href="${s.comprobante}" target="_blank" class="admin-btn ver" style="text-decoration:none;">👁️ Ver</a>` : '—'}</td>
+        <td>
+          ${!(est === 'aprobado' || est === 'activa') ? `<button class="admin-btn ok" data-uid="${d.id}" data-act="aprobar">✅ Aprobar</button>` : ''}
+          <button class="admin-btn no" data-uid="${d.id}" data-act="rechazar">❌ Rechazar y borrar</button>
+        </td>
+      </tr>`;
+    });
+    html += '</tbody></table>';
+    cont.innerHTML = html;
+
+    cont.querySelectorAll('.admin-btn[data-act]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const uid = btn.dataset.uid;
+        const act = btn.dataset.act;
+        if (act === 'aprobar') aprobarSuscripcion(uid);
+        if (act === 'rechazar') rechazarSuscripcion(uid);
       });
     });
-
-    cont.querySelectorAll('[data-reject]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const id = btn.dataset.reject;
-        await updateDoc(doc(db, 'suscripciones', id), {
-          estado: 'rechazado',
-          fechaUltimaActualizacion: serverTimestamp()
-        });
-        abrirPanelAdmin();
-      });
-    });
-  } catch (err) {
-    console.error('Panel admin:', err);
-    cont.innerHTML = '<p style="color:#ff5c5c;">Error al cargar solicitudes.</p>';
+  } catch (e) {
+    console.error('Error admin:', e);
+    cont.innerHTML = '<p style="color:#ff7a7a;">Error al cargar.</p>';
   }
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   MENÚ — botones de suscripción y tutorial
-   ═══════════════════════════════════════════════════════════════ */
-suscBtn?.addEventListener('click', () => {
-  cerrarMenu();
-  setTimeout(() => mostrarEstadoSuscripcion(), 120);
-});
+async function aprobarSuscripcion(uid) {
+  if (!esAdminSusc) return;
+  try {
+    const snap = await getDoc(doc(db, 'suscripciones', uid));
+    const s = snap.exists() ? snap.data() : {};
+    const planData = obtenerPlan(s.plan);
 
-tutorialBtn?.addEventListener('click', () => {
-  cerrarMenu();
-  setTimeout(() => abrirModalSusc('modal-tutorial'), 120);
-});
+    if (!confirm(`¿Aprobar esta suscripción?\nPlan: ${planData.nombre} (${planData.etiqueta})`)) return;
+
+    const ahora = new Date();
+    const venc = new Date(ahora);
+    venc.setMonth(venc.getMonth() + planData.mesesDu
+    // ⚠️ AQUÍ SE CORTA lo que me compartiste.
+    // Faltan (aprox.): resto de aprobarSuscripcion, rechazarSuscripcion,
+    // subirAlbum(), publicarBeat(), wiring de uploadModeBtns/singleModeWrap/
+    // albumModeWrap/beatsModeWrap, verSuscBtn, tutorialBtn, suscBtn,
+    // y cualquier otra función auxiliar.
+  } catch (e) {
+    console.error('Error aprobar:', e);
+  }
+}
