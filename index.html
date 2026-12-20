@@ -63,7 +63,6 @@
         <div class="upload-mode" id="uploadMode">
           <button type="button" class="mode-btn active" data-mode="single">🎵 Canción individual</button>
           <button type="button" class="mode-btn" data-mode="album">💿 Álbum completo</button>
-          <!-- 🆕 NUEVA OPCIÓN: PROGRAMA DE PODCAST -->
           <button type="button" class="mode-btn" data-mode="podcast">🎙️ Programa de Podcast</button>
         </div>
         <button id="beatsBtn" class="mode-btn hidden" type="button" style="margin-top:8px;width:100%;">
@@ -157,28 +156,23 @@
 
       <!-- ═══ MODO 2: ÁLBUM COMPLETO ═══ -->
       <div id="albumModeWrap" class="hidden">
-
         <div class="form-group">
           <label for="albumNombre">1. Nombre del álbum</label>
           <input type="text" id="albumNombre" placeholder="Ej: Mi Álbum">
           <p class="hint">Se aplicará automáticamente a todas las canciones.</p>
         </div>
-
         <div class="form-group">
           <label for="albumCantidad">2. ¿Cuántas canciones vas a subir?</label>
           <input type="number" id="albumCantidad" min="1" max="50" value="1" step="1">
           <p class="hint">Máximo 50 canciones por álbum.</p>
         </div>
-
         <div class="form-group">
           <label for="albumImagen">3. Portada del álbum (Dropbox)</label>
           <input type="url" id="albumImagen"
                  placeholder="https://www.dropbox.com/s/.../portada.jpg?dl=0">
           <p class="hint">Una sola portada para todas las canciones del álbum.</p>
         </div>
-
         <div id="albumSongsContainer" class="album-songs"></div>
-
         <button type="button" id="albumSubmitBtn" class="album-submit-btn">
           Subir álbum completo
         </button>
@@ -234,9 +228,8 @@
         <button type="submit" id="beatsSubmitBtn">Subir Beat</button>
       </div>
 
-      <!-- ═══ MODO 4: PROGRAMA DE PODCAST 🆕 ═══ -->
+      <!-- ═══ MODO 4: PROGRAMA DE PODCAST ═══ -->
       <div id="podcastModeWrap" class="hidden">
-
         <div class="form-group">
           <label for="podcastNombre">1. Nombre del programa</label>
           <input type="text" id="podcastNombre"
@@ -245,8 +238,6 @@
                  required>
           <p class="hint">Escribe el nombre de tu podcast o programa. Este campo es obligatorio.</p>
         </div>
-
-        <!-- 🆕 Campo Tipo de contenido (reemplaza al "Título del programa") -->
         <div class="form-group">
           <label for="podcastTipoContenido">2. Tipo de contenido</label>
           <select id="podcastTipoContenido" required>
@@ -256,37 +247,31 @@
           </select>
           <p class="hint">Selecciona si es Podcast o Programa. Este campo es obligatorio.</p>
         </div>
-
         <div class="form-group">
           <label for="podcastAudio">3. URL de audio de Dropbox</label>
           <input type="url" id="podcastAudio" placeholder="https://www.dropbox.com/s/.../episodio.mp3?dl=0">
           <p class="hint">Pega el link normal de Dropbox. Se convertirá automáticamente.</p>
         </div>
-
         <div class="form-group">
           <label>Audio</label>
           <div id="podcastAudioInfo" class="podcast-info">Esperando enlace de audio…</div>
         </div>
-
         <div class="form-group">
           <label for="podcastImagen">4. URL de imagen de Dropbox</label>
           <input type="url" id="podcastImagen" placeholder="https://www.dropbox.com/s/.../portada.jpg?dl=0">
           <p class="hint">Opcional. Si lo dejas vacío se mostrará una imagen por defecto.</p>
         </div>
-
         <div class="form-group">
           <label>Portada</label>
           <div class="podcast-cover-wrap">
             <img id="podcastCoverPreview" src="" alt="Portada del podcast">
           </div>
         </div>
-
         <div class="form-group">
           <label for="podcastDia">5. Día</label>
           <input type="number" id="podcastDia" min="1" max="31" step="1" placeholder="Ej: 15">
           <p class="hint">Número del día del mes (1 al 31).</p>
         </div>
-
         <div class="form-group">
           <label for="podcastMes">6. Mes</label>
           <select id="podcastMes">
@@ -305,23 +290,19 @@
             <option value="12">Diciembre</option>
           </select>
         </div>
-
         <div class="form-group">
           <label for="podcastAnio">7. Año</label>
           <input type="number" id="podcastAnio" min="2024" max="2100" step="1" placeholder="Ej: 2026">
         </div>
-
         <div class="form-group">
           <label for="podcastRepeticiones">8. ¿Cuántas veces se repite?</label>
           <input type="number" id="podcastRepeticiones" min="1" max="20" value="1" step="1">
           <p class="hint">Indica cuántas veces se transmitirá este podcast.</p>
         </div>
-
         <div class="form-group">
           <label>9. Horas de inicio de cada repetición</label>
           <div id="podcastRepeticionesContainer" class="podcast-repeticiones"></div>
         </div>
-
         <button type="submit" id="podcastSubmitBtn">Publicar Podcast</button>
       </div>
 
@@ -542,11 +523,9 @@
     <button class="pago-x" data-close="modal-tutorial">✕</button>
     <div class="pago-wrap">
       <h1 class="pago-title">🎵 Cómo subir mi canción</h1>
-
       <div class="tutorial-intro">
         Sigue estos pasos para subir tu música a <strong>OmegaBeats</strong>:
       </div>
-
       <div class="tutorial-step">
         <div class="tutorial-num">1</div>
         <div class="tutorial-body">
@@ -555,7 +534,6 @@
           <a href="https://www.dropbox.com/login" target="_blank" rel="noopener" class="tutorial-btn">Abrir Dropbox ↗</a>
         </div>
       </div>
-
       <div class="tutorial-step">
         <div class="tutorial-num">2</div>
         <div class="tutorial-body">
@@ -563,7 +541,6 @@
           <p>Dentro de Dropbox, crea una carpeta con el nombre de tu álbum.</p>
         </div>
       </div>
-
       <div class="tutorial-step">
         <div class="tutorial-num">3</div>
         <div class="tutorial-body">
@@ -576,7 +553,6 @@
           <p class="tutorial-warn">📐 La portada debe tener una resolución de <strong>3000 × 3000 píxeles</strong>.</p>
         </div>
       </div>
-
       <div class="tutorial-step">
         <div class="tutorial-num">4</div>
         <div class="tutorial-body">
@@ -584,7 +560,6 @@
           <p>Cuando tengas preparada tu música, portada y carpeta de Dropbox, entra a <strong>tu plan</strong> en OmegaBeats y selecciona la opción para <strong>subir tu música</strong>.</p>
         </div>
       </div>
-
       <div class="tutorial-step">
         <div class="tutorial-num">5</div>
         <div class="tutorial-body">
@@ -600,7 +575,6 @@
           </ol>
         </div>
       </div>
-
       <div class="tutorial-step">
         <div class="tutorial-num">6</div>
         <div class="tutorial-body">
@@ -615,7 +589,6 @@
           </ol>
         </div>
       </div>
-
       <div class="tutorial-step">
         <div class="tutorial-num">7</div>
         <div class="tutorial-body">
@@ -623,7 +596,6 @@
           <p>Revisa que todos los datos estén completos y selecciona <strong>Publicar</strong>.</p>
         </div>
       </div>
-
       <div class="tutorial-final">
         🎉 <strong>¡Listo! Tu música quedará publicada en OmegaBeats.</strong>
       </div>
