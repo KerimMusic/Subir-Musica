@@ -586,15 +586,14 @@ beatsBtn?.addEventListener('click', () => {
   aplicarModo('beats');
 });
 
-/* ═══════════ SUBMIT DEL FORM (single) ═══════════ */
-form.addEventListener('submit', async (e) => {
-  e.preventDefault();
-
-  if (modoSubida === 'album') { subirAlbum(); return; }
-  if (modoSubida === 'beats') { publicarBeat(); return; }
-  if (modoSubida === 'podcast') { publicarPodcast(); return; }
-
-  if (!usuarioActual) { mostrarStatus('Debes iniciar sesión primero', 'error'); return; }
+/* ═══════════════════════════════════════════════════════════════
+   🎵 SUBIR CANCIÓN INDIVIDUAL — Lógica centralizada
+   ═══════════════════════════════════════════════════════════════ */
+async function subirCancionIndividual() {
+  if (!usuarioActual) {
+    mostrarStatus('Debes iniciar sesión primero', 'error');
+    return;
+  }
 
   if (!window.tieneAccesoVigente()) {
     mostrarStatus('Necesitas una suscripción activa para subir música.', 'error');
@@ -626,23 +625,29 @@ form.addEventListener('submit', async (e) => {
   try {
     const res = await fetch(audioUrl, { method: 'HEAD' });
     if (!res.ok) throw new Error('Audio no responde');
-  } catch (err) { console.warn('Validación audio:', err); }
+  } catch (err) {
+    console.warn('Validación audio:', err);
+  }
 
   try {
     submitBtn.innerHTML = '<span class="loader"></span>Guardando...';
     const uid = usuarioActual.uid;
+
     await addDoc(collection(db, 'historial_usuarios', uid, 'canciones'), {
       artista, titulo, album, genero, subgenero, colaboradores,
       audioUrl, imagenUrl, origen: 'dropbox',
       uid, email: usuarioActual.email, fecha: serverTimestamp()
     });
+
     await asegurarRegistroOyentes(titulo);
     mostrarStatus('✅ Canción subida correctamente', 'ok');
+
     form.reset();
     preview.classList.remove('show');
     cargarColaboradoresEn(collabContainerForm, []);
     const albumSpan = document.querySelector('.preview-info .Album');
     if (albumSpan) albumSpan.textContent = 'Reggeton 1';
+
     submitBtn.disabled = false;
     submitBtn.textContent = 'Subir canción';
   } catch (err) {
@@ -651,14 +656,32 @@ form.addEventListener('submit', async (e) => {
     submitBtn.disabled = false;
     submitBtn.textContent = 'Subir canción';
   }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   📨 SUBMIT DEL FORM — Decide qué hacer según el modo
+   ═══════════════════════════════════════════════════════════════ */
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (modoSubida === 'album')   { subirAlbum();      return; }
+  if (modoSubida === 'beats')   { publicarBeat();    return; }
+  if (modoSubida === 'podcast') { publicarPodcast(); return; }
+  subirCancionIndividual();
 });
 
-/* Botón "Subir canción" (type="button") → dispara submit */
-submitBtn?.addEventListener('click', (e) => {
-  e.preventDefault();
-  if (form.requestSubmit) form.requestSubmit();
-  else form.dispatchEvent(new Event('submit', { cancelable: true }));
-});
+/* ═══════════════════════════════════════════════════════════════
+   🎯 BOTÓN "SUBIR CANCIÓN" — Listener directo (NO depende del form)
+   ═══════════════════════════════════════════════════════════════ */
+if (submitBtn) {
+  submitBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (modoSubida !== 'single') return;
+
+    subirCancionIndividual();
+  });
+}
 
 /* ═══════════ ÁLBUM ═══════════ */
 let albumInicializado = false;
@@ -718,13 +741,13 @@ async function subirAlbum() {
     return;
   }
 
-  const albumNombre = document.getElementById('albumNombre')?.value.trim() || '';
+  const albumNombre    = document.getElementById('albumNombre')?.value.trim() || '';
   const albumImagenRaw = document.getElementById('albumImagen')?.value.trim() || '';
-  const contenedor = document.getElementById('albumSongsContainer');
-  const filas = Array.from(contenedor?.querySelectorAll('.album-song-row') || []);
+  const contenedor     = document.getElementById('albumSongsContainer');
+  const filas          = Array.from(contenedor?.querySelectorAll('.album-song-row') || []);
 
-  if (!albumNombre) { mostrarStatus('Escribe el nombre del álbum.', 'error'); return; }
-  if (!filas.length) { mostrarStatus('Agrega al menos una canción.', 'error'); return; }
+  if (!albumNombre)    { mostrarStatus('Escribe el nombre del álbum.', 'error'); return; }
+  if (!filas.length)   { mostrarStatus('Agrega al menos una canción.', 'error'); return; }
 
   const canciones = filas.map((row, i) => ({
     artista: row.querySelector('.album-song-artista')?.value.trim() || '',
@@ -780,6 +803,8 @@ async function subirAlbum() {
 
 albumSubmitBtn?.addEventListener('click', (e) => {
   e.preventDefault();
+  e.stopPropagation();
+  if (modoSubida !== 'album') return;
   subirAlbum();
 });
 
@@ -849,6 +874,8 @@ async function publicarBeat() {
 
 beatsSubmitBtn?.addEventListener('click', (e) => {
   e.preventDefault();
+  e.stopPropagation();
+  if (modoSubida !== 'beats') return;
   publicarBeat();
 });
 
@@ -981,6 +1008,8 @@ async function publicarPodcast() {
 
 podcastSubmitBtn?.addEventListener('click', (e) => {
   e.preventDefault();
+  e.stopPropagation();
+  if (modoSubida !== 'podcast') return;
   publicarPodcast();
 });
 
