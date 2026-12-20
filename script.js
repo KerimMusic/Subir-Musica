@@ -163,19 +163,14 @@ function normalizarTitulo(t) {
     .toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-/* 🆕 Helpers — Convierten WhatsApp / Telegram a enlaces válidos */
 function normalizarWhatsApp(valor) {
   if (!valor) return '';
   const v = String(valor).trim();
   if (!v) return '';
-
   if (/^https?:\/\//i.test(v)) return v;
-
   let soloDigitos = v.replace(/\D/g, '');
   if (!soloDigitos) return '';
-
   if (soloDigitos.length === 10) soloDigitos = '52' + soloDigitos;
-
   return 'https://wa.me/' + soloDigitos;
 }
 
@@ -183,14 +178,11 @@ function normalizarTelegram(valor) {
   if (!valor) return '';
   const v = String(valor).trim();
   if (!v) return '';
-
   if (/^https?:\/\//i.test(v)) return v;
-
   if (/^\+?\d{6,}$/.test(v)) {
     const soloDigitos = v.replace(/\D/g, '');
     return 'https://t.me/+' + soloDigitos;
   }
-
   const usuario = v.replace(/^@/, '').trim();
   if (!usuario) return '';
   return 'https://t.me/' + usuario;
@@ -260,60 +252,6 @@ function obtenerStatsDeCancion(c) {
   }
   return { oyentes: 0, docId: null };
 }
-
-/* ═══════════════════════════════════════════════════════════════
-   🔧 FIX: Garantizar que "Subir canción" funcione en modo single
-   (No modifica nada existente; solo asegura valor válido de modoSubida
-    y que los botones de modo lo actualicen correctamente)
-   ═══════════════════════════════════════════════════════════════ */
-
-// 1) Valor seguro por defecto para modoSubida
-if (typeof window.__modoSubidaSeguro === 'undefined') {
-  try {
-    if (typeof modoSubida === 'undefined') {
-      // eslint-disable-next-line no-global-assign
-      var modoSubida = 'single';
-    }
-  } catch (e) {
-    window.__modoSubidaSeguro = 'single';
-  }
-}
-
-// 2) Asegurar que los botones de modo actualicen modoSubida
-if (!window.__modeButtonsWired) {
-  window.__modeButtonsWired = true;
-
-  const botonesModo = document.querySelectorAll('#uploadMode .mode-btn[data-mode]');
-  botonesModo.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const nuevoModo = btn.dataset.mode || 'single';
-      try { modoSubida = nuevoModo; } catch (e) { window.__modoSubidaSeguro = nuevoModo; }
-    });
-  });
-
-  const btnBeats = document.getElementById('beatsBtn');
-  if (btnBeats) {
-    btnBeats.addEventListener('click', () => {
-      try { modoSubida = 'beats'; } catch (e) { window.__modoSubidaSeguro = 'beats'; }
-    });
-  }
-}
-
-// 3) Blindaje en el submit: si modoSubida no es válido, asumir 'single'
-if (!window.__submitGuardWired) {
-  window.__submitGuardWired = true;
-  const _formCancion = document.getElementById('formCancion');
-  if (_formCancion) {
-    _formCancion.addEventListener('submit', () => {
-      let actual = 'single';
-      try { actual = modoSubida; } catch (e) { actual = window.__modoSubidaSeguro || 'single'; }
-      if (actual !== 'single' && actual !== 'album' && actual !== 'beats') {
-        try { modoSubida = 'single'; } catch (e) { window.__modoSubidaSeguro = 'single'; }
-      }
-    }, true);
-  }
-}
-/* ═══════════════════════════════════════════════════════════════ */
 
 loginBtn.addEventListener('click', async () => {
   try {
@@ -1242,6 +1180,15 @@ window.tieneAccesoVigente = function() {
 };
 
 function actualizarAccesoSubida() {
+  if (beatsBtn) {
+    const esAnualActivo = window.tieneAccesoVigente() &&
+      suscripcionActual && suscripcionActual.plan === 'omega450';
+    beatsBtn.classList.toggle('hidden', !esAnualActivo);
+    if (!esAnualActivo && modoSubida === 'beats') {
+      aplicarModo('single');
+    }
+  }
+
   if (!usuarioActual) {
     form.classList.add('hidden');
     formLocked?.classList.add('hidden');
@@ -1816,13 +1763,297 @@ async function aprobarSuscripcion(uid) {
 
     const ahora = new Date();
     const venc = new Date(ahora);
-    venc.setMonth(venc.getMonth() + planData.mesesDu
-    // ⚠️ AQUÍ SE CORTA lo que me compartiste.
-    // Faltan (aprox.): resto de aprobarSuscripcion, rechazarSuscripcion,
-    // subirAlbum(), publicarBeat(), wiring de uploadModeBtns/singleModeWrap/
-    // albumModeWrap/beatsModeWrap, verSuscBtn, tutorialBtn, suscBtn,
-    // y cualquier otra función auxiliar.
+    venc.setMonth(venc.getMonth() + planData.mesesDuracion);
+
+    await updateDoc(doc(db, 'suscripciones', uid), {
+      estado: 'aprobado',
+      fechaAprobacion: serverTimestamp(),
+      fechaInicio: Timestamp.fromDate(ahora),
+      fechaVencimiento: Timestamp.fromDate(venc),
+      fechaUltimaActualizacion: serverTimestamp()
+    });
+
+    mostrarStatus('✅ Suscripción aprobada correctamente', 'ok');
+    cargarAdminSuscripciones();
   } catch (e) {
     console.error('Error aprobar:', e);
+    mostrarStatus('Error al aprobar: ' + e.message, 'error');
   }
 }
+
+async function rechazarSuscripcion(uid) {
+  if (!esAdminSusc) return;
+  try {
+    if (!confirm('¿Rechazar y borrar esta solicitud de suscripción?\nEl usuario podrá enviar un nuevo comprobante.')) return;
+    await deleteDoc(doc(db, 'suscripciones', uid));
+    mostrarStatus('🗑️ Solicitud rechazada y eliminada', 'ok');
+    cargarAdminSuscripciones();
+  } catch (e) {
+    console.error('Error rechazar:', e);
+    mostrarStatus('Error al rechazar: ' + e.message, 'error');
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   🎵 SELECTOR DE TIPO DE SUBIDA (single / album / beats)
+   ═══════════════════════════════════════════════════════════════ */
+
+let modoSubida = 'single';
+const singleModeWrap = document.getElementById('singleModeWrap');
+const albumModeWrap = document.getElementById('albumModeWrap');
+const beatsModeWrap = document.getElementById('beatsModeWrap');
+const beatsBtn = document.getElementById('beatsBtn');
+const uploadModeBtns = document.querySelectorAll('#uploadMode .mode-btn');
+
+function aplicarModo(modo) {
+  if (modo !== 'single' && modo !== 'album' && modo !== 'beats') modo = 'single';
+  modoSubida = modo;
+
+  singleModeWrap?.classList.toggle('hidden', modo !== 'single');
+  albumModeWrap?.classList.toggle('hidden', modo !== 'album');
+  beatsModeWrap?.classList.toggle('hidden', modo !== 'beats');
+
+  uploadModeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === modo));
+  beatsBtn?.classList.toggle('active', modo === 'beats');
+
+  if (modo === 'album') actualizarFilasAlbum();
+}
+
+uploadModeBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.mode;
+    if (mode === 'single' || mode === 'album') aplicarModo(mode);
+  });
+});
+
+beatsBtn?.addEventListener('click', () => {
+  aplicarModo('beats');
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   💿 MODO ÁLBUM
+   ═══════════════════════════════════════════════════════════════ */
+
+const albumNombreEl = document.getElementById('albumNombre');
+const albumCantidadEl = document.getElementById('albumCantidad');
+const albumImagenEl = document.getElementById('albumImagen');
+const albumSongsContainerEl = document.getElementById('albumSongsContainer');
+const albumSubmitBtnEl = document.getElementById('albumSubmitBtn');
+
+function crearFilaAlbum(index) {
+  const row = document.createElement('div');
+  row.className = 'album-song-row';
+  row.innerHTML = `
+    <div class="form-group">
+      <label>Canción ${index + 1} — Artista</label>
+      <input type="text" class="album-artista" placeholder="Ej: Artista">
+    </div>
+    <div class="form-group">
+      <label>Título</label>
+      <input type="text" class="album-titulo" placeholder="Ej: Canción ${index + 1}">
+    </div>
+    <div class="form-group">
+      <label>Link de audio (Dropbox)</label>
+      <input type="url" class="album-audio" placeholder="https://www.dropbox.com/s/.../cancion.mp3?dl=0">
+    </div>
+  `;
+  return row;
+}
+
+function actualizarFilasAlbum() {
+  if (!albumSongsContainerEl) return;
+  const cantidad = Math.max(1, Math.min(50, parseInt(albumCantidadEl?.value || '1', 10) || 1));
+  const actuales = albumSongsContainerEl.children.length;
+  if (cantidad > actuales) {
+    for (let i = actuales; i < cantidad; i++) {
+      albumSongsContainerEl.appendChild(crearFilaAlbum(i));
+    }
+  } else if (cantidad < actuales) {
+    while (albumSongsContainerEl.children.length > cantidad) {
+      albumSongsContainerEl.removeChild(albumSongsContainerEl.lastElementChild);
+    }
+  }
+}
+
+albumCantidadEl?.addEventListener('input', actualizarFilasAlbum);
+
+async function subirAlbum() {
+  if (!usuarioActual) { mostrarStatus('Debes iniciar sesión primero', 'error'); return; }
+  if (!window.tieneAccesoVigente()) {
+    mostrarStatus('Necesitas una suscripción activa para subir música.', 'error');
+    abrirModalSusc('modal-susc');
+    return;
+  }
+
+  const nombreAlbum = (albumNombreEl?.value || '').trim();
+  const imagenRaw = (albumImagenEl?.value || '').trim();
+  const imagenUrl = imagenRaw ? dropboxDirecto(imagenRaw) : '';
+
+  if (!nombreAlbum) {
+    mostrarStatus('Escribe el nombre del álbum', 'error');
+    return;
+  }
+
+  const filas = albumSongsContainerEl ? Array.from(albumSongsContainerEl.children) : [];
+  if (filas.length === 0) {
+    mostrarStatus('Agrega al menos una canción', 'error');
+    return;
+  }
+
+  const canciones = [];
+  for (let i = 0; i < filas.length; i++) {
+    const fila = filas[i];
+    const artista = (fila.querySelector('.album-artista')?.value || '').trim();
+    const titulo = (fila.querySelector('.album-titulo')?.value || '').trim();
+    const audioRaw = (fila.querySelector('.album-audio')?.value || '').trim();
+    if (!artista || !titulo || !audioRaw) {
+      mostrarStatus(`Completa artista, título y audio de la canción ${i + 1}`, 'error');
+      return;
+    }
+    canciones.push({
+      artista,
+      titulo,
+      album: nombreAlbum,
+      audioUrl: dropboxDirecto(audioRaw),
+      imagenUrl
+    });
+  }
+
+  if (albumSubmitBtnEl) {
+    albumSubmitBtnEl.disabled = true;
+    albumSubmitBtnEl.textContent = 'Subiendo álbum...';
+  }
+  mostrarStatus(`Subiendo ${canciones.length} canciones...`, 'loading');
+
+  try {
+    const uid = usuarioActual.uid;
+    for (const c of canciones) {
+      await addDoc(collection(db, 'historial_usuarios', uid, 'canciones'), {
+        ...c,
+        genero: '',
+        subgenero: '',
+        colaboradores: [],
+        origen: 'dropbox',
+        uid,
+        email: usuarioActual.email,
+        fecha: serverTimestamp()
+      });
+      await asegurarRegistroOyentes(c.titulo);
+    }
+    mostrarStatus(`✅ Álbum subido (${canciones.length} canciones)`, 'ok');
+    if (albumNombreEl) albumNombreEl.value = '';
+    if (albumImagenEl) albumImagenEl.value = '';
+    if (albumCantidadEl) albumCantidadEl.value = '1';
+    if (albumSongsContainerEl) albumSongsContainerEl.innerHTML = '';
+    actualizarFilasAlbum();
+  } catch (err) {
+    console.error(err);
+    mostrarStatus('Error al subir álbum: ' + err.message, 'error');
+  } finally {
+    if (albumSubmitBtnEl) {
+      albumSubmitBtnEl.disabled = false;
+      albumSubmitBtnEl.textContent = 'Subir álbum completo';
+    }
+  }
+}
+
+albumSubmitBtnEl?.addEventListener('click', subirAlbum);
+
+/* ═══════════════════════════════════════════════════════════════
+   🥁 MODO BEATS
+   ═══════════════════════════════════════════════════════════════ */
+
+async function publicarBeat() {
+  if (!usuarioActual) { mostrarStatus('Debes iniciar sesión primero', 'error'); return; }
+  if (!window.tieneAccesoVigente()) {
+    mostrarStatus('Necesitas una suscripción activa para subir música.', 'error');
+    abrirModalSusc('modal-susc');
+    return;
+  }
+
+  const creador = (document.getElementById('beatCreador')?.value || '').trim();
+  const titulo = (document.getElementById('beatTitulo')?.value || '').trim();
+  const audioRaw = (document.getElementById('beatAudio')?.value || '').trim();
+  const imagenRaw = (document.getElementById('beatImagen')?.value || '').trim();
+  const whatsappRaw = (document.getElementById('beatWhatsapp')?.value || '').trim();
+  const telegramRaw = (document.getElementById('beatTelegram')?.value || '').trim();
+  const precioMp3Raw = document.getElementById('beatPrecioMp3')?.value || '';
+  const precioWavRaw = document.getElementById('beatPrecioWav')?.value || '';
+  const personalizado = !!document.getElementById('beatPersonalizado')?.checked;
+
+  if (!creador || !titulo || !audioRaw) {
+    mostrarStatus('Completa creador, título y audio', 'error');
+    return;
+  }
+
+  const audioUrl = dropboxDirecto(audioRaw);
+  const imagenUrl = imagenRaw ? dropboxDirecto(imagenRaw) : '';
+  const whatsapp = normalizarWhatsApp(whatsappRaw);
+  const telegram = normalizarTelegram(telegramRaw);
+  const precioMp3 = precioMp3Raw !== '' ? parseFloat(precioMp3Raw) : null;
+  const precioWav = precioWavRaw !== '' ? parseFloat(precioWavRaw) : null;
+
+  const beatsSubmitBtn = document.getElementById('beatsSubmitBtn');
+  if (beatsSubmitBtn) {
+    beatsSubmitBtn.disabled = true;
+    beatsSubmitBtn.innerHTML = '<span class="loader"></span>Publicando beat...';
+  }
+  mostrarStatus('Publicando beat...', 'loading');
+
+  try {
+    const uid = usuarioActual.uid;
+    await addDoc(collection(db, 'historial_usuarios', uid, 'canciones'), {
+      artista: creador,
+      titulo,
+      album: 'Beats',
+      tipo: 'beat',
+      audioUrl,
+      imagenUrl,
+      whatsapp,
+      telegram,
+      precioMp3,
+      precioWav,
+      personalizado,
+      genero: '',
+      subgenero: '',
+      colaboradores: [],
+      origen: 'dropbox',
+      uid,
+      email: usuarioActual.email,
+      fecha: serverTimestamp()
+    });
+    await asegurarRegistroOyentes(titulo);
+    mostrarStatus('✅ Beat publicado correctamente', 'ok');
+    form.reset();
+  } catch (err) {
+    console.error(err);
+    mostrarStatus('Error al publicar beat: ' + err.message, 'error');
+  } finally {
+    if (beatsSubmitBtn) {
+      beatsSubmitBtn.disabled = false;
+      beatsSubmitBtn.textContent = 'Subir Beat';
+    }
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   🎛️ HANDLERS DE UI (menú / suscripción / tutorial)
+   ═══════════════════════════════════════════════════════════════ */
+
+verSuscBtn?.addEventListener('click', () => abrirModalSusc('modal-susc'));
+
+suscBtn?.addEventListener('click', () => {
+  cerrarMenu();
+  setTimeout(() => {
+    if (suscripcionActual) mostrarEstadoSuscripcion();
+    else abrirModalSusc('modal-susc');
+  }, 120);
+});
+
+tutorialBtn?.addEventListener('click', () => {
+  cerrarMenu();
+  setTimeout(() => abrirModalSusc('modal-tutorial'), 120);
+});
+
+/* Inicializar filas de álbum (1 fila por defecto) */
+actualizarFilasAlbum();
